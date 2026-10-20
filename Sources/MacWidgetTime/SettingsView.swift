@@ -249,6 +249,11 @@ struct WidgetGeneralView: View {
                 Divider()
 
                 dayBarSection
+
+                Divider()
+
+                Text("System").font(.headline)
+                LaunchAtLoginToggle()
             }
             .padding(20)
         }
@@ -836,5 +841,25 @@ struct EntryEditView: View {
         fmt.timeZone = entry.timeZone
         let s = fmt.string(from: Date())
         return entry.leadingZero.apply(to: s, formatString: entry.formatString, date: Date(), tz: entry.timeZone)
+    }
+}
+
+/// "Launch at login" checkbox shared by the settings panes. Holds its own
+/// state so the checkmark refreshes after toggling.
+struct LaunchAtLoginToggle: View {
+    @State private var enabled = LoginItem.isEnabled
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Launch at login", isOn: Binding(
+                get: { enabled },
+                set: { LoginItem.set(enabled: $0); enabled = LoginItem.isEnabled }
+            ))
+            .disabled(!LoginItem.isRunningFromAppBundle)
+            if !LoginItem.isRunningFromAppBundle {
+                Text("Only available when running the installed app from /Applications.")
+                    .font(.caption).foregroundColor(.secondary)
+            }
+        }
     }
 }

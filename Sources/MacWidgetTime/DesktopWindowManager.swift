@@ -167,6 +167,9 @@ class DesktopWindowManager: NSObject, ObservableObject {
 
         win.ignoresMouseEvents = false
         win.level = .floating
+        NSApp.activate(ignoringOtherApps: true)
+        win.orderFrontRegardless()
+        win.makeKey()
 
         let overlay = DragOverlayView(frame: win.contentView?.bounds ?? .zero)
         overlay.autoresizingMask = [.width, .height]
@@ -177,6 +180,7 @@ class DesktopWindowManager: NSObject, ObservableObject {
         }
         win.contentView?.addSubview(overlay, positioned: .above, relativeTo: nil)
         dragOverlay = overlay
+        (win as? DesktopWindow)?.onDragMove = overlay.onMove
     }
 
     private func disableDragMode() {
@@ -186,6 +190,7 @@ class DesktopWindowManager: NSObject, ObservableObject {
 
         dragOverlay?.removeFromSuperview()
         dragOverlay = nil
+        (win as? DesktopWindow)?.onDragMove = nil
 
         win.ignoresMouseEvents = true
         win.level = desktopLevel
@@ -194,7 +199,34 @@ class DesktopWindowManager: NSObject, ObservableObject {
     }
 }
 
+/// Borderless window that can take key status and handles drag-mode mouse events itself.
 class DesktopWindow: NSWindow {
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey:  Bool { true }
     override var canBecomeMain: Bool { false }
+
+    /// Set while in drag mode; handles the drag before any view (incl. SwiftUI's) sees the event.
+    var onDragMove: ((NSPoint) -> Void)?
+    private var dragStart: NSPoint = .zero
+    private var winStart:  NSPoint = .zero
+
+    override func sendEvent(_ event: NSEvent) {
+        guard onDragMove != nil else { return super.sendEvent(event) }
+        switch event.type {
+        case .leftMouseDown:
+            dragStart = NSEvent.mouseLocation
+            winStart  = frame.origin
+            NSCursor.closedHand.set()
+        case .leftMouseDragged:
+            let loc = NSEvent.mouseLocation
+            let origin = NSPoint(x: winStart.x + loc.x - dragStart.x,
+                                 y: winStart.y + loc.y - dragStart.y)
+            setFrameOrigin(origin)
+            onDragMove?(origin)
+        case .leftMouseUp:
+            NSCursor.openHand.set()
+            onDragMove?(frame.origin)
+        default:
+            super.sendEvent(event)
+        }
+    }
 }
