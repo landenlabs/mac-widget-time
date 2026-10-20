@@ -115,31 +115,21 @@ struct WidgetConfig: Identifiable, Codable, Equatable {
     }
 }
 
-/// Identifies the current set of physically-connected displays so each
-/// arrangement (laptop only, laptop + 1 external, 2 externals, …) can
-/// remember its own widget position. Keyed on each display's persistent
-/// EDID identity rather than its CGDirectDisplayID: macOS's WindowServer
-/// is free to reassign display IDs to the same physical monitor across a
-/// reconnect, dock/hub switch, or sleep/wake cycle, which would otherwise
-/// make a saved arrangement silently stop matching.
+/// Identifies the current display arrangement (laptop only, laptop + 1
+/// external, lid-closed with 2 externals, …) so each remembers its own widget
+/// position. Window coordinates are global, so the key combines each
+/// display's size and origin in the global space (which captures the
+/// arrangement); built-in vs external is tagged so a swapped monitor of the
+/// same size at the same spot still matches the same layout.
 enum ScreenFingerprint {
     static var current: String {
         let key = NSDeviceDescriptionKey("NSScreenNumber")
-        let ids = NSScreen.screens
-            .compactMap { $0.deviceDescription[key] as? NSNumber }
-            .map { $0.uint32Value }
-        let identities = ids.map(identity(for:)).sorted()
-        return identities.isEmpty ? "none" : identities.joined(separator: "|")
-    }
-
-    private static func identity(for screenNumber: UInt32) -> String {
-        let displayID = CGDirectDisplayID(screenNumber)
-        if CGDisplayIsBuiltin(displayID) != 0 {
-            return "builtin"
+        let parts = NSScreen.screens.map { screen -> String in
+            let f = screen.frame
+            let id = (screen.deviceDescription[key] as? NSNumber)?.uint32Value ?? 0
+            let tag = CGDisplayIsBuiltin(CGDirectDisplayID(id)) != 0 ? "b" : "x"
+            return "\(tag)\(Int(f.width))x\(Int(f.height))@\(Int(f.origin.x)),\(Int(f.origin.y))"
         }
-        let vendor = CGDisplayVendorNumber(displayID)
-        let model  = CGDisplayModelNumber(displayID)
-        let serial = CGDisplaySerialNumber(displayID)
-        return "\(vendor)-\(model)-\(serial)"
+        return parts.isEmpty ? "none" : parts.sorted().joined(separator: "|")
     }
 }

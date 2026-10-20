@@ -20,6 +20,9 @@ class DesktopWindowManager: NSObject, ObservableObject {
         self.appState = appState
     }
 
+    private var screenObserver: NSObjectProtocol?
+    private var screenChangeWork: DispatchWorkItem?
+
     func setup() {
         let view = DesktopClockView(appState: appState, windowManager: self, widgetID: widgetID)
         let controller = NSHostingController(rootView: view)
@@ -44,6 +47,19 @@ class DesktopWindowManager: NSObject, ObservableObject {
         placeWindow(win)
         win.orderFront(nil)
         self.window = win
+
+        // When displays are added/removed (or wake/login finishes attaching
+        // externals) move to the position remembered for the new arrangement.
+        // Debounced: macOS posts several notifications while displays settle.
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.screenChangeWork?.cancel()
+            let work = DispatchWorkItem { [weak self] in self?.updatePosition() }
+            self?.screenChangeWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0, execute: work)
+        }
 
         sizeObservation = controller.observe(\.preferredContentSize, options: [.new]) { [weak self, weak win] ctrl, _ in
             let size = ctrl.preferredContentSize
@@ -75,6 +91,9 @@ class DesktopWindowManager: NSObject, ObservableObject {
     func teardown() {
         sizeObservation?.invalidate()
         sizeObservation = nil
+        if let o = screenObserver { NotificationCenter.default.removeObserver(o) }
+        screenObserver = nil
+        screenChangeWork?.cancel()
         if isDragModeActive { isDragging = false }
         dragOverlay?.removeFromSuperview()
         dragOverlay = nil
@@ -101,12 +120,12 @@ class DesktopWindowManager: NSObject, ObservableObject {
             y = screen.visibleFrame.maxY - Double(widgetIndex) * 30
             appState.updatePosition(for: widgetID, x: x, y: y)
         } else {
-            // Clamp the saved top-left so the widget stays fully on whichever
-            // connected screen best contains it (max overlap, not a single
-            // corner — maxY is exclusive in CGRect.contains).
+            // Only pull the widget back on-screen when it lies entirely off every
+            // connected display. Otherwise keep the saved spot exactly: at first
+            // launch the window still has a placeholder size, so clamping against
+            // it would shift the widget (the size observer clamps once it settles).
             let widgetRect = NSRect(x: x, y: y - size.height, width: size.width, height: size.height)
-            let screen = bestScreen(for: widgetRect) ?? NSScreen.main
-            if let vf = screen?.visibleFrame {
+            if bestScreen(for: widgetRect) == nil, let vf = NSScreen.main?.visibleFrame {
                 x = min(max(x, vf.minX), vf.maxX - size.width)
                 y = min(max(y, vf.minY + size.height), vf.maxY)
             }
@@ -131,9 +150,8 @@ class DesktopWindowManager: NSObject, ObservableObject {
     }
 
     func updatePosition() {
-        guard let win = window,
-              let config = appState.widgets.first(where: { $0.id == widgetID }) else { return }
-        win.setFrameTopLeftPoint(NSPoint(x: config.positionX, y: config.positionY))
+        guard let win = window else { return }
+        placeWindow(win)
     }
 
     // MARK: - Drag mode
