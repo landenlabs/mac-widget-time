@@ -79,6 +79,24 @@ A lightweight, transparent **World Clock desktop widget** for macOS. Displays li
 
 ## Installation
 
+### Homebrew
+
+```bash
+brew install --cask landenlabs/tap/mac-widget-time
+```
+
+Upgrade with `brew upgrade --cask mac-widget-time`. If Homebrew says the tap isn't trusted, run `brew trust --tap landenlabs/tap` first.
+
+### Download
+
+Download `MacWidgetTime-v<version>.dmg` from the [Releases](https://github.com/landenlabs/mac-widget-time/releases) page, open it and drag `MacWidgetTime.app` to Applications. The app is not notarized. On first launch, if macOS blocks it, open **System Settings > Privacy & Security** and click **Open Anyway**.
+
+To build the same universal `.dmg` and `.zip` locally (output goes to `dist/`, nothing is installed):
+
+```bash
+Packaging/make_dist.sh
+```
+
 ### Build from source
 
 ```bash

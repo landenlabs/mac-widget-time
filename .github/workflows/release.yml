@@ -20,74 +20,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Build arm64
-        run: swift build -c release --arch arm64
+      - name: Unit tests
+        if: hashFiles('Tests/**') != ''
+        run: swift test
 
-      - name: Build x86_64
-        run: swift build -c release --arch x86_64
-
-      - name: Create universal binary
-        run: |
-          lipo -create \
-            .build/arm64-apple-macosx/release/MacWidgetTime \
-            .build/x86_64-apple-macosx/release/MacWidgetTime \
-            -output MacWidgetTime-universal
-
-      - name: Assemble app bundle
-        run: |
-          APP=MacWidgetTime.app
-          mkdir -p "$APP/Contents/MacOS"
-          mkdir -p "$APP/Contents/Resources"
-
-          cp MacWidgetTime-universal "$APP/Contents/MacOS/MacWidgetTime"
-
-          # Copy SPM resource bundle if present (contains .gif and other assets)
-          BUNDLE=".build/arm64-apple-macosx/release/MacWidgetTime_MacWidgetTime.bundle"
-          if [ -d "$BUNDLE" ]; then
-            cp -r "$BUNDLE" "$APP/Contents/Resources/"
-          fi
-
-          VERSION="${{ github.ref_name }}"
-          VERSION="${VERSION#v}"
-
-          cat > "$APP/Contents/Info.plist" << EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>CFBundleExecutable</key>
-            <string>MacWidgetTime</string>
-            <key>CFBundleIdentifier</key>
-            <string>com.landenlabs.macwidgettime</string>
-            <key>CFBundleName</key>
-            <string>MacWidgetTime</string>
-            <key>CFBundleDisplayName</key>
-            <string>Mac Time Widget</string>
-            <key>CFBundlePackageType</key>
-            <string>APPL</string>
-            <key>CFBundleShortVersionString</key>
-            <string>$VERSION</string>
-            <key>CFBundleVersion</key>
-            <string>$VERSION</string>
-            <key>LSMinimumSystemVersion</key>
-            <string>13.0</string>
-            <key>NSPrincipalClass</key>
-            <string>NSApplication</string>
-            <key>NSHighResolutionCapable</key>
-            <true/>
-          </dict>
-          </plist>
-          EOF
-
-      - name: Ad-hoc sign (allows local testing without Gatekeeper prompt on same machine)
-        run: codesign --force --deep --sign - MacWidgetTime.app
-
-      - name: Zip app bundle
-        run: ditto -c -k --sequesterRsrc --keepParent MacWidgetTime.app MacWidgetTime-${{ github.ref_name }}.zip
+      - name: Build universal .app, .dmg and .zip
+        run: Packaging/make_dist.sh "${{ github.ref_name }}"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          files: MacWidgetTime-${{ github.ref_name }}.zip
+          files: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.sha256
           generate_release_notes: true
           fail_on_unmatched_files: true
