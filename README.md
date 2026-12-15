@@ -82,10 +82,12 @@ A lightweight, transparent **World Clock desktop widget** for macOS. Displays li
 ### Homebrew
 
 ```bash
-brew install --cask landenlabs/tap/mac-widget-time
+brew tap landenlabs/tap
+brew trust --tap landenlabs/tap
+brew install --cask mac-widget-time
 ```
 
-Upgrade with `brew upgrade --cask mac-widget-time`. If Homebrew says the tap isn't trusted, run `brew trust --tap landenlabs/tap` first.
+Upgrade with `brew upgrade --cask mac-widget-time`. Homebrew 7+ needs the `brew trust` step for third-party taps. Without it, the install still works, but `brew upgrade` won't see the app.
 
 ### Download
 
